@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Extrator CNIS – Salários e PBC</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            background: #e9f0f5;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: auto;
+            background: white;
+            border-radius: 24px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        .header {
+            background: #004b6e;
+            color: white;
+            padding: 20px 30px;
+        }
+        .header h1 { margin: 0; font-size: 1.7rem; }
+        .header p { margin: 8px 0 0; opacity: 0.9; }
+        .content { padding: 25px 30px; }
+        
+        /* Sistema de Abas */
+        .tabs {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 25px;
+            border-bottom: 2px solid #cbd5e1;
+            padding-bottom: 15px;
+        }
+        .tab-btn {
+            background: #f1f5f9;
+            color: #475569;
+            border: 2px solid transparent;
+            font-size: 1.05rem;
+            font-weight: bold;
+            padding: 12px 24px;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        .tab-btn:hover { background: #e2e8f0; }
+        .tab-btn.active {
+            background: #0077b6;
+            color: white;
+            box-shadow: 0 4px 10px rgba(0, 119, 182, 0.3);
+        }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; animation: fadeIn 0.4s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Área de Upload e Botões */
+        .drop-zone {
+            border: 2px dashed #0077b6;
+            background: #f0f9ff;
+            border-radius: 20px;
+            padding: 25px;
+            text-align: center;
+            margin-bottom: 25px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .drop-zone.drag-over { background: #d4eafc; border-color: #023e8a; }
+        .btn-file {
+            background: #0077b6;
+            color: white;
+            border: none;
+            padding: 8px 22px;
+            border-radius: 40px;
+            font-weight: bold;
+            display: inline-block;
+            margin-top: 10px;
+            cursor: pointer;
+        }
+        textarea {
+            width: 100%;
+            height: 180px;
+            font-family: monospace;
+            font-size: 13px;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 12px;
+            background: #fefef5;
+            margin: 15px 0 10px;
+            resize: vertical;
+        }
+        .button-group { display: flex; gap: 12px; flex-wrap: wrap; margin: 15px 0 20px; }
+        button.action-btn {
+            background: #0077b6;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 40px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        button.action-btn.secondary { background: #2c3e50; }
+        button.action-btn:hover { background: #023e8a; }
+        
+        .options {
+            background: #f4f7fc;
+            padding: 15px 20px;
+            border-radius: 16px;
+            margin: 20px 0;
+            display: flex;
+            align-items: center;
+            gap: 25px;
+            flex-wrap: wrap;
+        }
+        
+        .stats {
+            background: #e2e6ea;
+            padding: 8px 18px;
+            border-radius: 30px;
+            font-size: 0.9rem;
+            display: inline-block;
+            margin-bottom: 15px;
+        }
+        
+        /* Tabelas */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+        th { padding: 10px 6px; position: sticky; top: 0; z-index: 10; }
+        td, th { border: 1px solid #cbd5e1; padding: 8px 6px; text-align: center; }
+        .text-left { text-align: left !important; }
+        
+        .table-wrapper { margin-bottom: 30px; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .table-title { padding: 12px 15px; color: white; font-weight: bold; font-size: 1.1rem; }
+        .bg-post94 { background: #0077b6; }
+        .bg-pre94 { background: #6c757d; }
+        .bg-concomitante { background: #d97706; } /* Laranja para destaque */
+        .th-post94 { background: #d4eafc; color: #023e8a; }
+        .th-pre94 { background: #e2e6ea; color: #495057; }
+        .th-concomitante { background: #fef3c7; color: #92400e; }
+        
+        .result-header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; margin: 20px 0 12px; }
+        .export-btn { background: #28a745; color: white; border: none; padding: 8px 16px; border-radius: 20px; font-weight:bold; cursor: pointer; }
+        
+        .footer { background: #f1f3f5; padding: 15px 30px; font-size: 0.8rem; color: #4a627a; border-top: 1px solid #dee2e6; }
+        .warning { color: #c7254e; background: #f9f2f4; padding: 12px 16px; border-radius: 8px; margin-bottom: 15px; display: none; border-left: 5px solid #c7254e; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>📄 Extrator CNIS – Salários para RMI</h1>
+        <p>Extração com isolamento de PBC e auditoria de Concomitantes por página.</p>
+    </div>
+    
+    <div class="content">
+        <div id="dropZone" class="drop-zone">
+            <p>📁 Arraste um <strong>PDF</strong> do CNIS aqui</p>
+            <p class="small">ou</p>
+            <label class="btn-file">📂 Selecionar PDF
+                <input type="file" id="fileInput" accept=".pdf" style="display: none;">
+            </label>
+        </div>
+        <textarea id="cnisText" placeholder="Ou cole aqui todo o conteúdo do CNIS..."></textarea>
+        
+        <div class="button-group">
+            <button id="extractBtn" class="action-btn">🔍 Extrair Salários</button>
+            <button id="clearBtn" class="action-btn secondary">🗑️ Limpar</button>
+        </div>
+
+        <div class="tabs">
+            <button class="tab-btn active" data-target="tab-salarios">💰 Salários (PBC)</button>
+            <button class="tab-btn" data-target="tab-concomitantes">🔀 Concomitantes</button>
+        </div>
+
+        <div id="tab-salarios" class="tab-content active">
+            <div class="options">
+                <label style="font-weight:bold;">⚙️ Opções:</label>
+                <label><input type="checkbox" id="sumConcomitant"> ✅ Somar salários concomitantes (mesma competência na RMI)</label>
+            </div>
+            
+            <div id="warningBoxSalarios" class="warning"></div>
+            <div id="stats" class="stats" style="display: none;"></div>
+            
+            <div class="result-header">
+                <h3>📊 Dados extraídos</h3>
+                <button id="exportCsvBtn" class="export-btn" style="display: none;">📎 Exportar Todos para CSV</button>
+            </div>
+            
+            <div class="table-wrapper">
+                <div class="table-title bg-post94">🔹 Competências de 07/1994 em diante (PBC)</div>
+                <div style="overflow-x: auto; max-height: 400px; overflow-y: auto;">
+                    <table id="resultTablePost94">
+                        <thead><tr><th class="th-post94">Competência</th><th class="th-post94">Valor (R$)</th><th class="th-post94">Seq. Vínculo</th><th class="th-post94">Tipo</th></tr></thead>
+                        <tbody><tr><td colspan="4" style="text-align:center; padding: 20px;">Aguardando dados...</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="table-wrapper">
+                <div class="table-title bg-pre94">🔸 Competências até 06/1994</div>
+                <div style="overflow-x: auto; max-height: 400px; overflow-y: auto;">
+                    <table id="resultTablePre94">
+                        <thead><tr><th class="th-pre94">Competência</th><th class="th-pre94">Valor (R$)</th><th class="th-pre94">Seq. Vínculo</th><th class="th-pre94">Tipo</th></tr></thead>
+                        <tbody><tr><td colspan="4" style="text-align:center; padding: 20px;">Aguardando dados...</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div id="tab-concomitantes" class="tab-content">
+            <div class="table-wrapper">
+                <div class="table-title bg-concomitante">🔀 Auditoria de Vínculos Concomitantes</div>
+                <div style="overflow-x: auto; max-height: 600px; overflow-y: auto;">
+                    <table id="resultTableConcomitantes">
+                        <thead>
+                            <tr>
+                                <th class="th-concomitante">Competência</th>
+                                <th class="th-concomitante">Salários Encontrados (Seq - Valor)</th>
+                                <th class="th-concomitante">Soma Total (R$)</th>
+                                <th class="th-concomitante">Páginas no PDF</th>
+                            </tr>
+                        </thead>
+                        <tbody><tr><td colspan="4" style="text-align:center; padding: 20px;">Aguardando dados...</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="footer">
+        ✅ <strong>Limpeza Profunda:</strong> O motor destrói as "datas de impressão", "nascimento", e ignora números que não possuam formato de moeda.<br>
+        ✅ <strong>Rastreador de Página:</strong> Identifica com precisão a folha do PDF de onde cada valor foi sugado para auditoria visual na aba de concomitantes.<br>
+        ✅ <strong>Isolamento de PBC:</strong> Tabelas auto-organizadas dividindo as competências antes e a partir do Plano Real.
+    </div>
+</div>
+
+<script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+
+    (function(){
+        window.currentRawData = []; // Guarda os dados brutos (sem soma) para a aba Concomitante
+        window.currentData = [];    // Guarda os dados processados para a aba de Salários
+
+        // --- NAVEGAÇÃO DE ABAS ---
+        const tabBtns = document.querySelectorAll('.tab-btn');
+        const tabContents = document.querySelectorAll('.tab-content');
+        
+        tabBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                tabBtns.forEach(b => b.classList.remove('active'));
+                tabContents.forEach(c => c.classList.remove('active'));
+                btn.classList.add('active');
+                document.getElementById(btn.dataset.target).classList.add('active');
+            });
+        });
+
+        // --- UTILIDADES ---
+        function brToNumber(str) {
+            if (!str) return NaN;
+            return parseFloat(str.replace(/\./g, '').replace(',', '.')) || 0;
+        }
+        function formatBRL(valor) { return valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+        function isPost94(comp) {
+            const [m, y] = comp.split('/');
+            const num = parseInt(y) * 100 + parseInt(m);
+            return num >= 199407;
+        }
+
+        // PRE-PROCESSAMENTO
+        function getCleanBlocks(rawText) {
+            let cleanText = rawText.replace(/\b\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}(?::\d{2})?\b/g, ' ');
+            cleanText = cleanText.replace(/nascimento:\s*\d{2}\/\d{2}\/\d{4}/gi, ' ');
+            cleanText = cleanText.replace(/\b\d{2}:\d{2}(?::\d{2})?\b/g, ' '); 
+            // Cuidado para não apagar nossa tag de página! Apagamos apenas o texto original do INSS
+            cleanText = cleanText.replace(/Página\s+\d+/gi, ' '); 
+            cleanText = cleanText.replace(/Identificação do Filiado/gi, ' ');
+
+            return cleanText.split(/(?=Seq(?:u[eê]ncia|\.)?[\s\n\r]*0*\d+)/i);
+        }
+
+        // EXTRAÇÃO
+        function extractSalaries(blocks) {
+            let results = []; 
+            const compRegex = /(?<!\d{2}\/)\b(0[1-9]|1[0-3])\/([12]\d{3})\b/g;
+            let globalPage = "1"; // Rastreador de página padrão
+
+            for (let block of blocks) {
+                let seqMatch = block.match(/Seq(?:u[eê]ncia|\.)?[\s\n\r]*0*(\d+)/i);
+                let currentSeq = seqMatch ? parseInt(seqMatch[1], 10) : null;
+
+                // Encontra onde começa a tabela para cortar o cabeçalho
+                let tableStartIndex = block.search(/\bCompetência\b/i);
+                if (tableStartIndex === -1) tableStartIndex = block.search(/Remunerações|Contribuição/i);
+                
+                // Lê o cabeçalho antes de cortá-lo para ver se a página mudou
+                let headerText = tableStartIndex !== -1 ? block.substring(0, tableStartIndex) : block;
+                let hMatches = [...headerText.matchAll(/\[\[PAGINA_(\d+)\]\]/g)];
+                if (hMatches.length > 0) globalPage = hMatches[hMatches.length - 1][1];
+
+                let tableText = block;
+                if (tableStartIndex !== -1) {
+                    tableText = block.substring(tableStartIndex);
+                }
+
+                let isContribuicaoBlock = /Data\s*Pgto|Salário\s*Contribuição/i.test(tableText.substring(0, 400));
+                const lines = tableText.split(/\r?\n/);
+                
+                for (let i = 0; i < lines.length; i++) {
+                    let line = lines[i].trim();
+                    if (line.length === 0) continue;
+
+                    // Atualiza a página caso o marcador invisível esteja nesta linha
+                    let pMatch = line.match(/\[\[PAGINA_(\d+)\]\]/);
+                    if (pMatch) globalPage = pMatch[1];
+
+                    let matches = [];
+                    let m;
+                    compRegex.lastIndex = 0;
+                    while ((m = compRegex.exec(line)) !== null) {
+                        matches.push({ comp: m[0], index: m.index });
+                    }
+                    if (matches.length === 0) continue;
+
+                    for (let j = 0; j < matches.length; j++) {
+                        let startIdx = matches[j].index + matches[j].comp.length;
+                        let endIdx = (j + 1 < matches.length) ? matches[j+1].index : line.length;
+                        let chunk = line.substring(startIdx, endIdx).trim();
+                        let finalValue = 0;
+
+                        let safeChunk = chunk.split(/Total|Totais|Soma|Página/i)[0];
+
+                        let expectedValues = isContribuicaoBlock ? 2 : 1;
+                        if (/\b\d{2}\/\d{2}\/\d{4}\b/.test(safeChunk)) {
+                            expectedValues = 2;
+                        }
+
+                        let tipo = expectedValues === 2 ? "Contribuição (Salário Base)" : "Remuneração";
+                        let moneyMatches = safeChunk.match(/\d{1,3}(?:\.\d{3})*,\d{2}/g);
+                        
+                        if (moneyMatches && moneyMatches.length > 0) {
+                            let validMatches = moneyMatches.slice(0, expectedValues);
+                            let numericValues = validMatches.map(brToNumber);
+                            finalValue = Math.max(...numericValues);
+                        }
+
+                        if (finalValue > 0) {
+                            results.push({ 
+                                competencia: matches[j].comp, 
+                                valor: finalValue, 
+                                seq: currentSeq, 
+                                tipo: tipo,
+                                pagina: globalPage // Adiciona o número da página no objeto!
+                            });
+                        }
+                    }
+                }
+            }
+            
+            // Remove duplicatas exatas de extração
+            const unique = [];
+            const seen = new Set();
+            for (let r of results) {
+                const key = `${r.competencia}|${r.valor}|${r.seq}|${r.tipo}`;
+                if (!seen.has(key)) { seen.add(key); unique.push(r); }
+            }
+            return unique;
+        }
+
+        // LÓGICA DE CONCOMITANTES E SOMA
+        function findConcomitantes(entries) {
+            const compMap = {};
+            for (let e of entries) {
+                if (!compMap[e.competencia]) compMap[e.competencia] = [];
+                compMap[e.competencia].push(e);
+            }
+            
+            const concomitantes = [];
+            for (let comp in compMap) {
+                if (compMap[comp].length > 1) { // Se tem mais de 1 registro na mesma competência
+                    concomitantes.push({
+                        competencia: comp,
+                        items: compMap[comp],
+                        soma: compMap[comp].reduce((acc, cur) => acc + cur.valor, 0)
+                    });
+                }
+            }
+            
+            // Ordena cronologicamente
+            concomitantes.sort((a, b) => {
+                let [ma, ya] = a.competencia.split('/');
+                let [mb, yb] = b.competencia.split('/');
+                if (ya !== yb) return parseInt(ya) - parseInt(yb);
+                return parseInt(ma) - parseInt(mb);
+            });
+            
+            return concomitantes;
+        }
+
+        function applySumming(entries, sumConcomitant) {
+            if (!sumConcomitant) return entries;
+            const map = new Map();
+            for (let e of entries) map.set(e.competencia, (map.get(e.competencia) || 0) + e.valor);
+            return Array.from(map.entries()).map(([comp, soma]) => ({
+                competencia: comp, valor: soma, seq: null, tipo: "Soma de concomitantes"
+            }));
+        }
+
+        // RENDERIZAÇÃO
+        function renderSalaries(entries) {
+            const tbodyPost94 = document.querySelector('#resultTablePost94 tbody');
+            const tbodyPre94 = document.querySelector('#resultTablePre94 tbody');
+            const warningBox = document.getElementById('warningBoxSalarios');
+            
+            if (!entries.length) {
+                tbodyPost94.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 20px;">Nenhum salário encontrado.</td></tr>';
+                tbodyPre94.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 20px;">Nenhum salário encontrado.</td></tr>';
+                document.getElementById('stats').style.display = 'none';
+                document.getElementById('exportCsvBtn').style.display = 'none';
+                warningBox.style.display = 'block';
+                warningBox.innerHTML = '⚠️ Não encontramos competências válidas (verifique se os números têm vírgula).';
+                return;
+            }
+            
+            entries.sort((a,b) => {
+                let [ma, ya] = a.competencia.split('/');
+                let [mb, yb] = b.competencia.split('/');
+                if (ya !== yb) return parseInt(ya) - parseInt(yb);
+                return parseInt(ma) - parseInt(mb);
+            });
+
+            let post94Entries = entries.filter(e => isPost94(e.competencia));
+            let pre94Entries = entries.filter(e => !isPost94(e.competencia));
+            
+            tbodyPost94.innerHTML = '';
+            if (post94Entries.length === 0) {
+                tbodyPost94.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 20px;">Nenhuma competência de 07/1994 em diante.</td></tr>';
+            } else {
+                for (let e of post94Entries) {
+                    let row = tbodyPost94.insertRow();
+                    row.insertCell(0).textContent = e.competencia;
+                    row.insertCell(1).textContent = formatBRL(e.valor);
+                    row.insertCell(2).textContent = e.seq || '—';
+                    row.insertCell(3).textContent = e.tipo;
+                }
+            }
+
+            tbodyPre94.innerHTML = '';
+            if (pre94Entries.length === 0) {
+                tbodyPre94.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 20px;">Nenhuma competência até 06/1994.</td></tr>';
+            } else {
+                for (let e of pre94Entries) {
+                    let row = tbodyPre94.insertRow();
+                    row.insertCell(0).textContent = e.competencia;
+                    row.insertCell(1).textContent = formatBRL(e.valor);
+                    row.insertCell(2).textContent = e.seq || '—';
+                    row.insertCell(3).textContent = e.tipo;
+                }
+            }
+            
+            const total = entries.length;
+            const somaPost = post94Entries.reduce((acc,cur) => acc + cur.valor, 0);
+            
+            document.getElementById('stats').innerHTML = `📌 <strong>Total Geral:</strong> ${total} registros &nbsp;&nbsp;|&nbsp;&nbsp; 💰 <strong>Soma (Apenas Pós-94):</strong> ${formatBRL(somaPost)}`;
+            document.getElementById('stats').style.display = 'inline-block';
+            document.getElementById('exportCsvBtn').style.display = 'inline-block';
+            warningBox.style.display = total < 10 ? 'block' : 'none';
+            if (total < 10) warningBox.innerHTML = '⚠️ Poucos registros encontrados.';
+        }
+
+        function renderConcomitantes(rawEntries) {
+            const concomitantes = findConcomitantes(rawEntries);
+            const tbody = document.querySelector('#resultTableConcomitantes tbody');
+            
+            if (concomitantes.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 20px;">Nenhuma contribuição concomitante encontrada.</td></tr>';
+                return;
+            }
+            
+            tbody.innerHTML = '';
+            for (let c of concomitantes) {
+                let row = tbody.insertRow();
+                row.insertCell(0).innerHTML = `<strong>${c.competencia}</strong>`;
+                
+                // Formata os detalhes mostrando Seq e Valor
+                let detalhes = c.items.map(i => `Seq ${i.seq || '?'}: ${formatBRL(i.valor)}`).join(' <br>+<br> ');
+                row.insertCell(1).innerHTML = detalhes;
+                
+                row.insertCell(2).innerHTML = `<strong style="color:#004b6e; font-size:1.1em;">${formatBRL(c.soma)}</strong>`;
+                
+                // Puxa as páginas onde os valores foram encontrados
+                let paginas = [...new Set(c.items.map(i => i.pagina))].join(', ');
+                row.insertCell(3).innerHTML = `<strong>Pág. ${paginas}</strong>`;
+            }
+        }
+
+        function exportToCSV(entries) {
+            if (!entries.length) return;
+            let csvRows = [["Periodo", "Competência", "Valor (R$)", "Seq. Vínculo", "Tipo"]];
+            for (let e of entries) {
+                csvRows.push([
+                    isPost94(e.competencia) ? "POS-94" : "PRE-94",
+                    e.competencia,
+                    formatBRL(e.valor).replace(/\./g, ''),
+                    e.seq !== null ? e.seq : "",
+                    e.tipo
+                ]);
+            }
+            const csvString = csvRows.map(row => row.join(";")).join("\n");
+            const blob = new Blob(["\uFEFF" + csvString], { type: "text/csv;charset=utf-8;" });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.href = url;
+            link.setAttribute("download", "RMI_Extracao_Completa_CNIS.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        // --- EVENTOS ---
+        function processAll(text) {
+            if (!text.trim()) { alert("Nenhum texto para extrair."); return; }
+            let blocks = getCleanBlocks(text);
+            
+            // Extrai os salários preservando as páginas
+            window.currentRawData = extractSalaries(blocks);
+            
+            // Popula a Aba de Concomitantes (sempre com os dados brutos)
+            renderConcomitantes(window.currentRawData);
+            
+            // Aplica a soma caso a checkbox esteja marcada e popula a aba de Salários
+            const sum = document.getElementById('sumConcomitant').checked;
+            window.currentData = applySumming(window.currentRawData, sum);
+            renderSalaries(window.currentData);
+        }
+
+        async function processPDF(file) {
+            const extractBtn = document.getElementById('extractBtn');
+            const originalText = extractBtn.innerHTML;
+            extractBtn.innerHTML = '⏳ Lendo PDF...';
+            extractBtn.disabled = true;
+            
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                let fullText = '';
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    const page = await pdf.getPage(i);
+                    const textContent = await page.getTextContent();
+                    const pageText = textContent.items.map(item => item.str).join(' ');
+                    // Carimbo invisível com o número da página para o rastreio!
+                    fullText += `\n[[PAGINA_${i}]]\n` + pageText + '\n';
+                }
+                document.getElementById('cnisText').value = fullText;
+                processAll(fullText);
+            } catch(err) {
+                alert('Erro ao processar PDF.');
+            } finally {
+                extractBtn.innerHTML = originalText;
+                extractBtn.disabled = false;
+            }
+        }
+
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+        dropZone.addEventListener('drop', async (e) => {
+            e.preventDefault(); dropZone.classList.remove('drag-over');
+            if (e.dataTransfer.files.length) await processPDF(e.dataTransfer.files[0]);
+        });
+        dropZone.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', async () => {
+            if (fileInput.files.length) await processPDF(fileInput.files[0]);
+            fileInput.value = '';
+        });
+
+        document.getElementById('extractBtn').addEventListener('click', () => processAll(document.getElementById('cnisText').value));
+        document.getElementById('exportCsvBtn').addEventListener('click', () => { if (window.currentData.length) exportToCSV(window.currentData); });
+        
+        document.getElementById('clearBtn').addEventListener('click', () => {
+            document.getElementById('cnisText').value = '';
+            document.querySelector('#resultTablePost94 tbody').innerHTML = '<tr><td colspan="4" style="text-align:center;">Aguardando dados...</td></tr>';
+            document.querySelector('#resultTablePre94 tbody').innerHTML = '<tr><td colspan="4" style="text-align:center;">Aguardando dados...</td></tr>';
+            document.querySelector('#resultTableConcomitantes tbody').innerHTML = '<tr><td colspan="4" style="text-align:center;">Aguardando dados...</td></tr>';
+            document.getElementById('stats').style.display = 'none';
+            document.getElementById('exportCsvBtn').style.display = 'none';
+            document.getElementById('warningBoxSalarios').style.display = 'none';
+            window.currentData = [];
+            window.currentRawData = [];
+        });
+
+        document.getElementById('sumConcomitant').addEventListener('change', () => {
+            if (document.getElementById('cnisText').value.trim()) processAll(document.getElementById('cnisText').value);
+        });
+    })();
+</script>
+</body>
+</html>
